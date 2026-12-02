@@ -12,6 +12,8 @@ import time
 import threading
 import argparse
 import concurrent.futures
+import gettext
+import locale
 
 import gi
 import yaml
@@ -40,6 +42,164 @@ Type=Application
 X-GNOME-Autostart-enabled=true
 """
 DEFAULT_ACCENT = "#a47bea"
+GETTEXT_DOMAIN = 'yafti-gtk'
+
+
+def get_preferred_languages(env=None):
+    """Return ordered locale candidates (e.g. ['pl_PL', 'pl']) from environment."""
+    env = os.environ if env is None else env
+    lc_all = env.get('LC_ALL', '').strip()
+    if lc_all in ('C', 'POSIX') or lc_all.startswith(('C.', 'POSIX.')):
+        return []
+
+    raw_entries = []
+    language_env = env.get('LANGUAGE', '').strip()
+    if language_env:
+        raw_entries.extend(part.strip() for part in language_env.split(':') if part.strip())
+    else:
+        for var in ('LC_ALL', 'LC_MESSAGES', 'LANG'):
+            value = env.get(var, '').strip()
+            if value:
+                raw_entries.append(value)
+                break
+
+    candidates = []
+    for entry in raw_entries:
+        base = entry.split('@', 1)[0].split('.', 1)[0].replace('-', '_').strip()
+        if not base or base in ('C', 'POSIX'):
+            continue
+        if base not in candidates:
+            candidates.append(base)
+        if '_' in base:
+            short = base.split('_', 1)[0]
+            if short and short not in candidates:
+                candidates.append(short)
+    return candidates
+
+
+def setup_i18n(locale_dir=None, languages=None):
+    """Configure gettext translations with safe fallback to English."""
+    try:
+        locale.setlocale(locale.LC_ALL, '')
+    except locale.Error:
+        pass
+
+    langs = get_preferred_languages() if languages is None else languages
+    if not langs:
+        return gettext.NullTranslations().gettext
+
+    search_dirs = (
+        [locale_dir]
+        if locale_dir
+        else [
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'locale'),
+            '/usr/share/locale',
+            '/usr/local/share/locale',
+        ]
+    )
+    for candidate_dir in search_dirs:
+        if not candidate_dir:
+            continue
+        try:
+            translation = gettext.translation(
+                GETTEXT_DOMAIN,
+                localedir=candidate_dir,
+                languages=langs,
+                fallback=False,
+            )
+            return translation.gettext
+        except OSError:
+            continue
+
+    return gettext.NullTranslations().gettext
+
+
+_ = setup_i18n()
+
+
+def _merge_locale_yaml(config, loc_data):
+    """Merge optional localized title, screens, and actions into parsed yafti.yml."""
+    if not isinstance(config, dict) or not isinstance(loc_data, dict):
+        return config
+
+    if isinstance(loc_data.get('title'), str) and loc_data['title']:
+        config['title'] = loc_data['title']
+
+    loc_screens = loc_data.get('screens')
+    loc_actions = loc_data.get('actions')
+    screens = config.get('screens')
+    if not isinstance(screens, list):
+        return config
+
+    for idx, screen in enumerate(screens):
+        if not isinstance(screen, dict):
+            continue
+        if isinstance(loc_screens, dict):
+            screen_loc = None
+            for key in (screen.get('id'), screen.get('title'), idx, str(idx)):
+                if key is not None and key in loc_screens:
+                    screen_loc = loc_screens[key]
+                    break
+            if isinstance(screen_loc, dict):
+                if isinstance(screen_loc.get('title'), str):
+                    screen['title'] = screen_loc['title']
+                if isinstance(screen_loc.get('description'), str):
+                    screen['description'] = screen_loc['description']
+
+        if isinstance(loc_actions, dict) and isinstance(screen.get('actions'), list):
+            for action in screen['actions']:
+                if not isinstance(action, dict):
+                    continue
+                action_id = action.get('id')
+                if not action_id or action_id not in loc_actions:
+                    continue
+                action_loc = loc_actions[action_id]
+                if not isinstance(action_loc, dict):
+                    continue
+                if isinstance(action_loc.get('title'), str):
+                    action['title'] = action_loc['title']
+                if isinstance(action_loc.get('description'), str):
+                    action['description'] = action_loc['description']
+                loc_options = action_loc.get('options')
+                if isinstance(loc_options, dict) and isinstance(action.get('options'), list):
+                    for option in action['options']:
+                        if not isinstance(option, dict):
+                            continue
+                        opt_id = option.get('id')
+                        if not opt_id or opt_id not in loc_options:
+                            continue
+                        opt_loc = loc_options[opt_id]
+                        if isinstance(opt_loc, str):
+                            option['label'] = opt_loc
+                        elif isinstance(opt_loc, dict) and isinstance(opt_loc.get('label'), str):
+                            option['label'] = opt_loc['label']
+
+    return config
+
+
+def load_yaml_locale(config_file, config, languages=None):
+    """Load optional locale/<lang>.yml beside config_file and apply translations."""
+    if not isinstance(config, dict):
+        return config
+
+    langs = get_preferred_languages() if languages is None else languages
+    if not langs:
+        return config
+
+    locale_dir = os.path.join(os.path.dirname(os.path.abspath(config_file)), 'locale')
+    for lang in langs:
+        loc_path = os.path.join(locale_dir, f'{lang}.yml')
+        if not os.path.isfile(loc_path):
+            continue
+        try:
+            with open(loc_path, 'r', encoding='utf-8') as f:
+                loc_data = yaml.safe_load(f) or {}
+            return _merge_locale_yaml(config, loc_data)
+        except Exception as error:
+            print(f'Warning: Could not load locale file {loc_path}: {error}', file=sys.stderr)
+            return config
+
+    return config
 
 
 def controller_button_glyph(command, labels=None):
@@ -53,7 +213,10 @@ def controller_button_glyph(command, labels=None):
 def controller_legend_text(labels=None):
     select = controller_button_glyph('confirm', labels)
     back = controller_button_glyph('back', labels)
-    return f'↑↓ Move · {select} Select · {back} Back · 〔LB〕/〔RB〕 Tabs'
+    return _('↑↓ Move · {select} Select · {back} Back · 〔LB〕/〔RB〕 Tabs').format(
+        select=select,
+        back=back,
+    )
 
 
 class ControllerInput:
@@ -309,7 +472,7 @@ def show_error_dialog(parent, title, message):
     label = Gtk.Label(label=message, wrap=True, selectable=True)
     label.set_max_width_chars(60)
     root.append(label)
-    button = Gtk.Button(label="OK")
+    button = Gtk.Button(label=_("OK"))
     button.connect('clicked', lambda _button: parent.close_controller_dialog(dialog))
     root.append(button)
     dialog.set_child(root)
@@ -368,7 +531,7 @@ def escape_markup(text):
 
 class YaftiGTK(Gtk.Window):
     def __init__(self, config_file='yafti.yml'):
-        super().__init__(title=APP_TITLE)
+        super().__init__(title=_(APP_TITLE))
         self.set_default_size(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
         self.active_dialog_state = None
         self.controller_dialogs = []
@@ -382,6 +545,8 @@ class YaftiGTK(Gtk.Window):
 
         # Load YAML configuration
         self.config = self.load_config(config_file)
+        if self.config.get('title'):
+            self.set_title(self.config['title'])
         self.screens = self.config.get('screens', [])
         self.actions_index = self._build_actions_index()
 
@@ -392,7 +557,7 @@ class YaftiGTK(Gtk.Window):
         # Search bar at the top
         search_entry = Gtk.SearchEntry()
         self.search_entry = search_entry
-        search_entry.set_placeholder_text(" Search Apps and Actions")
+        search_entry.set_placeholder_text(_(" Search Apps and Actions"))
         set_widget_margins(search_entry, 10, 10, 10, 10)
         search_entry.connect("search-changed", self.on_search_changed)
         vbox.append(search_entry)
@@ -421,7 +586,7 @@ class YaftiGTK(Gtk.Window):
         # Add tabs for each screen from YAML
         for screen in self.screens:
             page = self.create_screen_page(screen)
-            label = screen.get('title', 'Tab')
+            label = screen.get('title', _('Tab'))
             self.screen_stack.add_titled(page, label, label)
             self.page_actions_map[label] = screen.get('actions', [])
 
@@ -463,7 +628,7 @@ class YaftiGTK(Gtk.Window):
         self.controller_legend.set_visible(False)
         bottom_bar.prepend(self.controller_legend)
 
-        autostart_label = Gtk.Label(label="Launch at startup")
+        autostart_label = Gtk.Label(label=_("Launch at startup"))
         autostart_label.add_css_class('dim-label')
         bottom_bar.append(autostart_label)
 
@@ -475,7 +640,7 @@ class YaftiGTK(Gtk.Window):
 
         self.startup_controller_glyph = Gtk.Label(label=controller_button_glyph('toggle_startup'))
         self.startup_controller_glyph.set_visible(False)
-        self.startup_controller_glyph.set_tooltip_text('Toggle Launch at startup')
+        self.startup_controller_glyph.set_tooltip_text(_('Toggle Launch at startup'))
         bottom_bar.append(self.startup_controller_glyph)
 
         vbox.append(bottom_bar)
@@ -629,7 +794,9 @@ class YaftiGTK(Gtk.Window):
         self.controller_legend.set_label(controller_legend_text(labels))
         self.controller_legend.set_visible(True)
         search_glyph = controller_button_glyph('focus_search', labels)
-        self.search_entry.set_placeholder_text(f'{search_glyph} Search Apps and Actions')
+        self.search_entry.set_placeholder_text(
+            _('{glyph} Search Apps and Actions').format(glyph=search_glyph)
+        )
         self.startup_controller_glyph.set_label(controller_button_glyph('toggle_startup', labels))
         self.startup_controller_glyph.set_visible(True)
         window = self.controller_window()
@@ -784,30 +951,31 @@ class YaftiGTK(Gtk.Window):
                 with open(AUTOSTART_FILE, 'w') as f:
                     f.write(AUTOSTART_CONTENT)
             except Exception as e:
-                show_error_dialog(self, "Autostart error", f"Could not create autostart entry:\n{e}")
+                show_error_dialog(self, _("Autostart error"), _("Could not create autostart entry:\n{error}").format(error=e))
                 switch.set_active(False)
         else:
             try:
                 if os.path.isfile(AUTOSTART_FILE):
                     os.remove(AUTOSTART_FILE)
             except Exception as e:
-                show_error_dialog(self, "Autostart error", f"Could not remove autostart entry:\n{e}")
+                show_error_dialog(self, _("Autostart error"), _("Could not remove autostart entry:\n{error}").format(error=e))
                 switch.set_active(True)
 
     def load_config(self, config_file):
         """Load and parse the YAML configuration file."""
         try:
             with open(config_file, 'r') as f:
-                return yaml.safe_load(f) or {}
+                config = yaml.safe_load(f) or {}
+            return load_yaml_locale(config_file, config)
         except FileNotFoundError:
             show_error_dialog(
                 self,
-                "Configuration file not found",
-                f"Could not find {config_file} in the current directory."
+                _("Configuration file not found"),
+                _("Could not find {config_file} in the current directory.").format(config_file=config_file)
             )
             sys.exit(1)
         except yaml.YAMLError as e:
-            show_error_dialog(self, "YAML parsing error", str(e))
+            show_error_dialog(self, _("YAML parsing error"), str(e))
             sys.exit(1)
 
     def create_screen_page(self, screen):
@@ -840,7 +1008,7 @@ class YaftiGTK(Gtk.Window):
         text_box.set_hexpand(True)
 
         title_label = Gtk.Label()
-        title_label.set_markup(f"<b>{escape_markup(action.get('title', 'Action'))}</b>")
+        title_label.set_markup(f"<b>{escape_markup(action.get('title', _('Action')))}</b>")
         title_label.set_xalign(0)
         text_box.append(title_label)
 
@@ -859,7 +1027,7 @@ class YaftiGTK(Gtk.Window):
         status_box.set_size_request(80, -1)
 
         # Start with a default "loading" or "pending" emoji
-        status_label = Gtk.Label(label="⏳ Checking...")
+        status_label = Gtk.Label(label=_("⏳ Checking..."))
         status_label.add_css_class('dim-label')
         status_label.set_xalign(0)
 
@@ -930,7 +1098,7 @@ class YaftiGTK(Gtk.Window):
         clear_container(self.search_results_box)
 
         header = Gtk.Label()
-        header.set_markup("<b>Search results</b>")
+        header.set_markup(f"<b>{escape_markup(_('Search results'))}</b>")
         header.set_xalign(0)
         self.search_results_box.append(header)
 
@@ -940,7 +1108,7 @@ class YaftiGTK(Gtk.Window):
                 self.search_results_box.append(item)
                 self.search_targets.append(item.get_child())
         else:
-            empty = Gtk.Label(label="No matches found")
+            empty = Gtk.Label(label=_("No matches found"))
             empty.set_xalign(0)
             self.search_results_box.append(empty)
 
@@ -964,12 +1132,15 @@ class YaftiGTK(Gtk.Window):
 
             show_error_dialog(
                 self,
-                "No terminal available",
-                f"{error_message}\n\nCould not open a terminal automatically.\nYou can also run the following command manually:\n\n{script}"
+                _("No terminal available"),
+                _("{error}\n\nCould not open a terminal automatically.\nYou can also run the following command manually:\n\n{script}").format(
+                    error=error_message,
+                    script=script,
+                )
             )
             return
 
-        dialog = Gtk.Dialog(title=action.get('title', 'Action'), transient_for=self)
+        dialog = Gtk.Dialog(title=action.get('title', _('Action')), transient_for=self)
         dialog.set_modal(True)
         dialog.set_destroy_with_parent(True)
         dialog.set_default_size(ACTION_DIALOG_WIDTH, -1)
@@ -1084,10 +1255,10 @@ class YaftiGTK(Gtk.Window):
         spinner.start()
         loading_box.append(spinner)
 
-        label = Gtk.Label(label="Loading...")
+        label = Gtk.Label(label=_("Loading..."))
         loading_box.append(label)
 
-        close_button = Gtk.Button(label="Close")
+        close_button = Gtk.Button(label=_("Close"))
         close_button.connect('clicked', lambda _button: self.close_controller_dialog(dialog))
         loading_box.append(close_button)
         self.set_dialog_controller_targets(dialog, [close_button])
@@ -1175,7 +1346,7 @@ class YaftiGTK(Gtk.Window):
         set_widget_margins(root, 16, 16, 16, 16)
 
         title_label = Gtk.Label()
-        title_label.set_markup(f"<big><b>{escape_markup(action.get('title', 'Action'))}</b></big>")
+        title_label.set_markup(f"<big><b>{escape_markup(action.get('title', _('Action')))}</b></big>")
         title_label.set_xalign(0)
         root.append(title_label)
 
@@ -1190,7 +1361,7 @@ class YaftiGTK(Gtk.Window):
         if status_timed_out:
             status_label = Gtk.Label()
             status_label.set_markup(
-                "<span foreground='red'><b>Status check timed out. You can still run the action.</b></span>"
+                f"<span foreground='red'><b>{escape_markup(_('Status check timed out. You can still run the action.'))}</b></span>"
             )
             status_label.set_xalign(0)
             status_label.set_wrap(True)
@@ -1200,7 +1371,7 @@ class YaftiGTK(Gtk.Window):
         active_button = None
         option_buttons = []
         for option in self.get_action_options(action):
-            option_button = Gtk.Button(label=option.get('label', 'Run'))
+            option_button = Gtk.Button(label=option.get('label', _('Run')))
             option_button.set_hexpand(True)
             option_button.set_halign(Gtk.Align.FILL)
 
@@ -1214,7 +1385,7 @@ class YaftiGTK(Gtk.Window):
 
         root.append(actions_box)
 
-        close_button = Gtk.Button(label="Close")
+        close_button = Gtk.Button(label=_("Close"))
         close_button.connect("clicked", lambda _button: self.close_controller_dialog(dialog))
         root.append(close_button)
         state['option_buttons'] = option_buttons
@@ -1258,8 +1429,11 @@ class YaftiGTK(Gtk.Window):
 
         show_error_dialog(
             self,
-            "No terminal available",
-            f"{result}\n\nCould not open a terminal automatically.\nYou can also run the following command manually:\n\n{script}"
+            _("No terminal available"),
+            _("{error}\n\nCould not open a terminal automatically.\nYou can also run the following command manually:\n\n{script}").format(
+                error=result,
+                script=script,
+            )
         )
 
     def launch_terminal(self, script):
@@ -1269,9 +1443,9 @@ class YaftiGTK(Gtk.Window):
             process = subprocess.Popen(build_terminal_command(script))
             return process
         except FileNotFoundError:
-            return "The default terminal launcher (xdg-terminal-exec) was not found."
+            return _("The default terminal launcher (xdg-terminal-exec) was not found.")
         except Exception as e:
-            return f"Terminal launch failed: {e}"
+            return _("Terminal launch failed: {error}").format(error=e)
 
     def refresh_current_page_actions(self):
         """Run status check for the page the user is currently on."""
@@ -1284,7 +1458,7 @@ class YaftiGTK(Gtk.Window):
         actions_to_check = [action for action in actions
                             if action.get('status_script')
                             and self.action_status_widgets.get(action.get('id')) is not None
-                            and self.action_status_widgets[action.get('id')].get_text() == "⏳ Checking..."]
+                            and self.action_status_widgets[action.get('id')].get_text() == _("⏳ Checking...")]
 
         if not actions_to_check:
             return
@@ -1292,7 +1466,7 @@ class YaftiGTK(Gtk.Window):
         def _submit_next_task():
             try:
                 action = next(actions_iterator)
-                self.action_status_widgets.get(action.get('id')).set_text("⏳ Fetching...")
+                self.action_status_widgets.get(action.get('id')).set_text(_("⏳ Fetching..."))
                 self.executor.submit(
                     self.fetch_and_update_single_status,
                     action.get('id'),
@@ -1350,17 +1524,17 @@ class YaftiGTK(Gtk.Window):
 
         # Map token to human-readable text
         if status_token == "unknown":
-            display_text = "Unknown"
+            display_text = _("Unknown")
         elif token_lower in ["install"]:
-            display_text = "Installed"
+            display_text = _("Installed")
         elif token_lower in ["enable"]:
-            display_text = "Enabled"
+            display_text = _("Enabled")
         elif token_lower in ["uninstall"]:
-            display_text = "Not installed"
+            display_text = _("Not installed")
         elif token_lower in ["disable"]:
-            display_text = "Disabled"
+            display_text = _("Disabled")
         elif token_lower in ["remove"]:
-            display_text = "Removed"
+            display_text = _("Removed")
         else:
             display_text = status_token.capitalize()
 
@@ -1404,9 +1578,9 @@ class YaftiGTK(Gtk.Window):
 
 def main():
     # Parse command line arguments
-    parser = argparse.ArgumentParser(description="Bazzite Portal")
-    parser.add_argument("CONFIG_FILE", help="Path to the yafti.yml configuration file")
-    parser.add_argument("--action-id", help="ID of the action to highlight", default=None)
+    parser = argparse.ArgumentParser(description=_(APP_TITLE))
+    parser.add_argument("CONFIG_FILE", help=_("Path to the yafti.yml configuration file"))
+    parser.add_argument("--action-id", help=_("ID of the action to highlight"), default=None)
     args = parser.parse_args()
 
     # Initialize GTK before creating the window.

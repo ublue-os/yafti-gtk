@@ -1,6 +1,7 @@
 """Hardware-independent input and GTK routing tests; no GI/SDL install needed."""
 import ctypes
 import importlib.util
+import os
 from pathlib import Path
 import sys
 import types
@@ -62,8 +63,9 @@ repository.GLib = Mock()
 repository.Gtk = types.SimpleNamespace(Window=object, Switch=Switch, ScrolledWindow=object, Viewport=Viewport)
 spec = importlib.util.spec_from_file_location('portal_controller_tests', Path(__file__).resolve().parents[1] / 'yafti_gtk.py')
 app = importlib.util.module_from_spec(spec)
-with patch.dict(sys.modules, {'gi': gi, 'gi.repository': repository, 'yaml': types.ModuleType('yaml')}):
-    spec.loader.exec_module(app)
+with patch.dict(os.environ, {'LC_ALL': 'C', 'LANG': 'C', 'LANGUAGE': ''}):
+    with patch.dict(sys.modules, {'gi': gi, 'gi.repository': repository, 'yaml': types.ModuleType('yaml')}):
+        spec.loader.exec_module(app)
 
 
 class InputTests(unittest.TestCase):
