@@ -1,0 +1,180 @@
+# Polish translations for yafti-gtk (Bazzite Portal).
+# Copyright (C) 2026 Universal Blue
+# This file is distributed under the same license as the yafti-gtk package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: yafti-gtk\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-02 01:50+0000\n"
+"PO-Revision-Date: 2026-12-02 01:50+0000\n"
+"Last-Translator: Kamil <dragonk@users.noreply.github.com>\n"
+"Language-Team: Polish\n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: yafti_gtk.py:216
+#, python-brace-format
+msgid "↑↓ Move · {select} Select · {back} Back · 〔LB〕/〔RB〕 Tabs"
+msgstr "↑↓ Nawigacja · {select} Wybierz · {back} Wstecz · 〔LB〕/〔RB〕 Karty"
+
+#: yafti_gtk.py:475
+msgid "OK"
+msgstr "OK"
+
+#: yafti_gtk.py:560
+msgid " Search Apps and Actions"
+msgstr " Szukaj aplikacji i akcji"
+
+#: yafti_gtk.py:589
+msgid "Tab"
+msgstr "Karta"
+
+#: yafti_gtk.py:631
+msgid "Launch at startup"
+msgstr "Uruchamiaj przy starcie"
+
+#: yafti_gtk.py:643
+msgid "Toggle Launch at startup"
+msgstr "Przełącz uruchamianie przy starcie"
+
+#: yafti_gtk.py:798
+#, python-brace-format
+msgid "{glyph} Search Apps and Actions"
+msgstr "{glyph} Szukaj aplikacji i akcji"
+
+#: yafti_gtk.py:954 yafti_gtk.py:961
+msgid "Autostart error"
+msgstr "Błąd autostartu"
+
+#: yafti_gtk.py:954
+#, python-brace-format
+msgid ""
+"Could not create autostart entry:\n"
+"{error}"
+msgstr ""
+"Nie udało się utworzyć wpisu autostartu:\n"
+"{error}"
+
+#: yafti_gtk.py:961
+#, python-brace-format
+msgid ""
+"Could not remove autostart entry:\n"
+"{error}"
+msgstr ""
+"Nie udało się usunąć wpisu autostartu:\n"
+"{error}"
+
+#: yafti_gtk.py:973
+msgid "Configuration file not found"
+msgstr "Nie znaleziono pliku konfiguracji"
+
+#: yafti_gtk.py:974
+#, python-brace-format
+msgid "Could not find {config_file} in the current directory."
+msgstr "Nie znaleziono pliku {config_file} w bieżącym katalogu."
+
+#: yafti_gtk.py:978
+msgid "YAML parsing error"
+msgstr "Błąd parsowania YAML"
+
+#: yafti_gtk.py:1011 yafti_gtk.py:1143 yafti_gtk.py:1349
+msgid "Action"
+msgstr "Akcja"
+
+#: yafti_gtk.py:1030 yafti_gtk.py:1461
+msgid "⏳ Checking..."
+msgstr "⏳ Sprawdzanie..."
+
+#: yafti_gtk.py:1101
+msgid "Search results"
+msgstr "Wyniki wyszukiwania"
+
+#: yafti_gtk.py:1111
+msgid "No matches found"
+msgstr "Brak wyników"
+
+#: yafti_gtk.py:1135 yafti_gtk.py:1432
+msgid "No terminal available"
+msgstr "Brak dostępnego terminala"
+
+#: yafti_gtk.py:1136 yafti_gtk.py:1433
+#, python-brace-format
+msgid ""
+"{error}\n"
+"\n"
+"Could not open a terminal automatically.\n"
+"You can also run the following command manually:\n"
+"\n"
+"{script}"
+msgstr ""
+"{error}\n"
+"\n"
+"Nie udało się automatycznie otworzyć terminala.\n"
+"Możesz uruchomić poniższe polecenie ręcznie:\n"
+"\n"
+"{script}"
+
+#: yafti_gtk.py:1258
+msgid "Loading..."
+msgstr "Ładowanie..."
+
+#: yafti_gtk.py:1261 yafti_gtk.py:1388
+msgid "Close"
+msgstr "Zamknij"
+
+#: yafti_gtk.py:1364
+msgid "Status check timed out. You can still run the action."
+msgstr "Przekroczono czas sprawdzania statusu. Nadal możesz uruchomić akcję."
+
+#: yafti_gtk.py:1374
+msgid "Run"
+msgstr "Uruchom"
+
+#: yafti_gtk.py:1446
+msgid "The default terminal launcher (xdg-terminal-exec) was not found."
+msgstr "Nie znaleziono domyślnego programu uruchamiającego terminal (xdg-terminal-exec)."
+
+#: yafti_gtk.py:1448
+#, python-brace-format
+msgid "Terminal launch failed: {error}"
+msgstr "Nie udało się uruchomić terminala: {error}"
+
+#: yafti_gtk.py:1469
+msgid "⏳ Fetching..."
+msgstr "⏳ Pobieranie..."
+
+#: yafti_gtk.py:1527
+msgid "Unknown"
+msgstr "Nieznany"
+
+#: yafti_gtk.py:1529
+msgid "Installed"
+msgstr "Zainstalowano"
+
+#: yafti_gtk.py:1531
+msgid "Enabled"
+msgstr "Włączono"
+
+#: yafti_gtk.py:1533
+msgid "Not installed"
+msgstr "Nie zainstalowano"
+
+#: yafti_gtk.py:1535
+msgid "Disabled"
+msgstr "Wyłączono"
+
+#: yafti_gtk.py:1537
+msgid "Removed"
+msgstr "Usunięto"
+
+#: yafti_gtk.py:1582
+msgid "Path to the yafti.yml configuration file"
+msgstr "Ścieżka do pliku konfiguracyjnego yafti.yml"
+
+#: yafti_gtk.py:1583
+msgid "ID of the action to highlight"
+msgstr "ID akcji do wyróżnienia"
