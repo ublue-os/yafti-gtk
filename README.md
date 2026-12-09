@@ -108,6 +108,7 @@ Rules:
 - Actions with only `script` launch directly in a terminal.
 - `status_script` should print a short stable status string such as `enable`, `disable`, or `install-beta`.
 - Modal button highlighting matches the returned status string against the option `id`.
+- The option that matches the current status is not focused when the modal opens, and clicking it asks for confirmation before its script runs again.
 
 ## Development
 

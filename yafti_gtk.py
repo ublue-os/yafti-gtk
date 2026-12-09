@@ -318,6 +318,34 @@ def show_error_dialog(parent, title, message):
     button.grab_focus()
 
 
+def show_confirm_dialog(parent, title, message, confirm_label, on_confirm):
+    """Ask before running an action. Cancel is focused, so one press does nothing."""
+    dialog = Gtk.Dialog(title=title, transient_for=parent.controller_window(), modal=True)
+    dialog.set_destroy_with_parent(True)
+    dialog.set_default_size(ACTION_DIALOG_WIDTH, -1)
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    set_widget_margins(root, 16, 16, 16, 16)
+    label = Gtk.Label(label=message, wrap=True)
+    label.set_max_width_chars(60)
+    root.append(label)
+    cancel_button = Gtk.Button(label="Cancel")
+    cancel_button.connect('clicked', lambda _button: parent.close_controller_dialog(dialog))
+    root.append(cancel_button)
+
+    def confirm(_button):
+        parent.close_controller_dialog(dialog)
+        on_confirm()
+
+    confirm_button = Gtk.Button(label=confirm_label)
+    confirm_button.connect('clicked', confirm)
+    root.append(confirm_button)
+    dialog.set_child(root)
+    parent.register_controller_dialog(dialog, [cancel_button, confirm_button])
+    dialog.present()
+    cancel_button.grab_focus()
+    return dialog
+
+
 def initialize_gtk():
     """Initialize GTK and application metadata, then load Adwaita depending on DE."""
     GLib.set_prgname(APP_ID)
@@ -1197,7 +1225,6 @@ class YaftiGTK(Gtk.Window):
             root.append(status_label)
 
         actions_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        active_button = None
         option_buttons = []
         for option in self.get_action_options(action):
             option_button = Gtk.Button(label=option.get('label', 'Run'))
@@ -1206,7 +1233,6 @@ class YaftiGTK(Gtk.Window):
 
             if self.option_is_highlighted(option, status_token):
                 option_button.add_css_class("suggested-action")
-                active_button = option_button
 
             option_button.connect("clicked", self.on_option_clicked, state, option)
             actions_box.append(option_button)
@@ -1223,8 +1249,15 @@ class YaftiGTK(Gtk.Window):
         dialog.set_child(root)
         dialog.set_visible(True)
 
-        dialog.set_focus(active_button or (option_buttons[0][0] if option_buttons else close_button))
+        dialog.set_focus(self.initial_dialog_focus(option_buttons, status_token, close_button))
         self.on_controller_focus_changed()
+
+    def initial_dialog_focus(self, option_buttons, status_token, close_button):
+        """Focus the first option that changes something, so one press cannot repeat the current state."""
+        for button, option in option_buttons:
+            if not self.option_is_highlighted(option, status_token):
+                return button
+        return close_button
 
     def option_is_highlighted(self, option, status_token):
         """Return True when the option ID matches the current status token."""
@@ -1241,6 +1274,23 @@ class YaftiGTK(Gtk.Window):
         if not script:
             return
 
+        if self.option_is_highlighted(option, state.get('status_token')):
+            label = option.get('label', 'Run')
+            show_confirm_dialog(
+                self,
+                f"Run “{label}” again?",
+                f"The current status is already “{state['status_token'].strip()}”. "
+                f"Run “{label}” again anyway?",
+                "Run again",
+                lambda: self.run_option(state, option),
+            )
+            return
+
+        self.run_option(state, option)
+
+    def run_option(self, state, option):
+        """Run an option's script in a terminal and refresh the status afterwards."""
+        script = (option.get('script') or "").strip()
         result = self.launch_terminal(script)
 
         if isinstance(result, subprocess.Popen):
